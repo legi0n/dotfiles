@@ -1,46 +1,86 @@
 local M = {}
 
-M.languages = {
+local specs = {
     lua = {
         filetypes = { "lua" },
-        detect = { "lua" },
-        server = "lua_ls",
-        settings = {
-            Lua = {
-                diagnostics = { globals = { "vim" } },
-                completion = { callSnippet = "Replace" },
+        servers = {
+            lua_ls = {
+                settings = {
+                    Lua = {
+                        diagnostics = { globals = { "vim" } },
+                        completion = { callSnippet = "Replace" },
+                    },
+                },
             },
         },
         formatters = { "stylua" },
     },
+
     python = {
+        detect = { "uv", "python3", "python" },
         filetypes = { "python" },
-        detect = { "python3", "python" },
-        server = "pyright",
-        formatters = { "black", "isort" },
+        servers = {
+            pyright = {
+                before_init = function(params)
+                    params.capabilities.textDocument.diagnostic = nil
+                end,
+                settings = {
+                    pyright = {
+                        disableOrganizeImports = true,
+                    },
+                    python = {
+                        analysis = {
+                            diagnosticSeverityOverrides = {
+                                reportUnusedImport = "none",
+                                reportUnusedVariable = "none",
+                                reportUndefinedVariable = "none",
+                                reportDuplicateImport = "none",
+                            },
+                        },
+                    },
+                },
+            },
+            ruff = {},
+        },
+        formatters = { "ruff_fix", "ruff_format" },
     },
+
     c = {
-        filetypes = { "c", "cpp" },
         detect = { "clang", "gcc" },
-        server = "clangd",
+        filetypes = { "c", "cpp" },
+        servers = {
+            clangd = {},
+        },
         formatters = { "clang-format" },
     },
+
     java = {
-        filetypes = { "java" },
         detect = { "javac" },
-        server = "jdtls",
+        filetypes = { "java" },
+        servers = {
+            jdtls = {},
+        },
         formatters = { "google-java-format" },
     },
+
     typescript = {
+        detect = { "tsc", "bun", "deno", "node" },
         filetypes = { "javascript", "typescript" },
-        detect = { "tsc", "bun", "node" },
-        server = "ts_ls",
+        servers = {
+            ts_ls = {},
+        },
         formatters = { "prettier" },
     },
+
     web = {
-        filetypes = { "json", "markdown", "html", "css" },
+        filetypes = { "json", "jsonc", "yml", "yaml", "markdown", "html", "css" },
         formatters = { "prettier" },
     },
+}
+
+local mason_package_aliases = {
+    ruff_fix = "ruff",
+    ruff_format = "ruff",
 }
 
 M.formatter_opts = {
@@ -67,21 +107,29 @@ local function has_any_cmd(cmds)
     return false
 end
 
-local function enabled()
+local cached_active
+
+local function active_specs()
+    if cached_active then
+        return cached_active
+    end
+
     local out = {}
-    for name, lang in pairs(M.languages) do
-        if has_any_cmd(lang.detect) then
-            out[name] = lang
+    for name, spec in pairs(specs) do
+        if has_any_cmd(spec.detect) then
+            out[name] = spec
         end
     end
+
+    cached_active = out
     return out
 end
 
 function M.servers()
     local servers = {}
-    for _, lang in pairs(enabled()) do
-        if lang.server then
-            servers[lang.server] = { settings = lang.settings or {} }
+    for _, spec in pairs(active_specs()) do
+        for name, cfg in pairs(spec.servers or {}) do
+            servers[name] = cfg
         end
     end
     return servers
@@ -89,25 +137,32 @@ end
 
 function M.tools()
     local seen, tools = {}, {}
-    local function add(t)
-        if not seen[t] then
-            seen[t] = true
-            table.insert(tools, t)
+    local function add(pkg)
+        pkg = mason_package_aliases[pkg] or pkg
+        if not seen[pkg] then
+            seen[pkg] = true
+            tools[#tools + 1] = pkg
         end
     end
-    for _, lang in pairs(enabled()) do
-        vim.tbl_map(add, lang.formatters or {})
-        vim.tbl_map(add, lang.extra_tools or {})
+
+    for _, spec in pairs(active_specs()) do
+        for _, fmt in ipairs(spec.formatters or {}) do
+            add(fmt)
+        end
+        for _, tool in ipairs(spec.tools or {}) do
+            add(tool)
+        end
     end
+
     table.sort(tools)
     return tools
 end
 
 function M.formatters_by_ft()
     local out = {}
-    for _, lang in pairs(enabled()) do
-        for _, ft in ipairs(lang.filetypes or {}) do
-            out[ft] = lang.formatters
+    for _, spec in pairs(active_specs()) do
+        for _, ft in ipairs(spec.filetypes or {}) do
+            out[ft] = spec.formatters
         end
     end
     return out

@@ -1,12 +1,17 @@
 local languages = require("util.languages")
 
 local HL_METHOD = "textDocument/documentHighlight"
+local VT_OPTS = { source = "if_many", spacing = 2 }
 
 local function on_attach(ev)
     local buf = ev.buf
     local client = vim.lsp.get_client_by_id(ev.data.client_id)
     if not client then
         return
+    end
+
+    if client.name == "ruff" then
+        client.server_capabilities.hoverProvider = false
     end
 
     local function map(lhs, rhs, desc, mode)
@@ -36,6 +41,14 @@ local function on_attach(ev)
             vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled(opts), opts)
         end, "Toggle Inlay Hints")
     end
+
+    map("<leader>cd", function()
+        local show_lines = not vim.diagnostic.config().virtual_lines
+        vim.diagnostic.config({
+            virtual_lines = show_lines and { source = "if_many" } or false,
+            virtual_text = not show_lines and VT_OPTS or false,
+        })
+    end, "Toggle Diagnostic Lines")
 end
 
 local function on_detach(ev)
@@ -69,7 +82,7 @@ return {
                 severity_sort = true,
                 underline = { severity = sev.ERROR },
                 float = { source = "if_many", border = "rounded" },
-                virtual_text = { source = "if_many", spacing = 2 },
+                virtual_text = VT_OPTS,
                 jump = { float = true },
                 signs = {
                     text = {

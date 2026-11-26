@@ -4,14 +4,15 @@ M.globs = {
     -- Version control
     ".git/",
 
-    -- Dependencies
+    -- Dependencies & virtual environments
     "node_modules/",
     "vendor/",
     ".venv/",
     "venv/",
     "env/",
+    ".uv/",
 
-    -- Build outputs
+    -- Build outputs & packaging artifacts
     "build/",
     "dist/",
     "out/",
@@ -19,19 +20,24 @@ M.globs = {
     "bin/",
     "obj/",
     "coverage/",
+    "htmlcov/",
     ".output/",
     ".cache/",
+    ".eggs/",
+    "*.egg-info/",
 
-    -- Language and tool caches
+    -- Language & tool caches
     "__pycache__/",
+    ".ruff_cache/",
     ".pytest_cache/",
     ".mypy_cache/",
     ".tox/",
+    ".nox/",
     ".gradle/",
     ".eslintcache",
     ".prettier-cache",
 
-    -- Binary and media files
+    -- Binary & media files
     "*.{png,jpg,jpeg,gif,webp,ico,icns,bmp,tif,tiff,avif,heic}",
     "*.{pdf,ps,eps}",
     "*.{mp3,mp4,m4a,aac,ogg,flac,wav,wma,opus}",
@@ -42,7 +48,7 @@ M.globs = {
     "*.{o,obj,a,lib,so,dll,dylib,exe,pyd}",
     "*.{pyc,pyo,class,jar,war,ear,wasm}",
 
-    -- Generated and minified files
+    -- Generated & minified files
     "*.min.js",
     "*.min.css",
     "*.map",
@@ -54,13 +60,20 @@ M.globs = {
     "*~",
 }
 
-function M.rg_args()
-    local args = { "--hidden" }
+local cached_rg_args
 
-    for _, glob in ipairs(M.globs) do
-        vim.list_extend(args, { "--glob", "!" .. glob })
+function M.rg_args()
+    if cached_rg_args then
+        return cached_rg_args
     end
 
+    local args = { "--hidden" }
+    for _, glob in ipairs(M.globs) do
+        args[#args + 1] = "--glob"
+        args[#args + 1] = "!" .. glob
+    end
+
+    cached_rg_args = args
     return args
 end
 
